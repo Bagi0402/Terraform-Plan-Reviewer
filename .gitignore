@@ -8,3 +8,5 @@ plan.txt
 plan.json
 .DS_Store
 *.pages
+.venv/
+review.md
