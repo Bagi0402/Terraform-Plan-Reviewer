@@ -1,10 +1,11 @@
 name: Terraform plan
 
-# Run when a pull request changes Terraform code or this workflow.
+# Run when a pull request changes Terraform code, the script or this workflow.
 on:
   pull_request:
     paths:
       - "terraform/**"
+      - "scripts/**"
       - ".github/workflows/plan.yml"
 
 # The least access the job needs.
@@ -30,6 +31,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install the AWS library for Python
+        run: pip install -r ../scripts/requirements.txt
+
       - name: Sign in to AWS
         uses: aws-actions/configure-aws-credentials@v6
         with:
@@ -52,6 +61,14 @@ jobs:
         run: |
           terraform plan -input=false -lock=false -no-color -out=tfplan > /dev/null
           terraform show -no-color tfplan > plan.txt
+          terraform show -json tfplan > plan.json
 
       - name: Show the one-line result
         run: grep -E "^(Plan:|No changes)" plan.txt || echo "Plan finished."
+
+      # Hides sensitive values, then asks Nova Lite for a review.
+      - name: Review the plan with Bedrock
+        run: python ../scripts/review_plan.py plan.json
+
+      - name: Show the review on the run page
+        run: cat review.md >> "$GITHUB_STEP_SUMMARY"
