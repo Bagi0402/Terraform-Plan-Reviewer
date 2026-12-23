@@ -1,0 +1,57 @@
+name: Terraform plan
+
+# Run when a pull request changes Terraform code or this workflow.
+on:
+  pull_request:
+    paths:
+      - "terraform/**"
+      - ".github/workflows/plan.yml"
+
+# The least access the job needs.
+permissions:
+  id-token: write # get the ID card used to sign in to AWS
+  contents: read # read the code in this repo
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    # Skip pull requests from other people's copies (forks) of this repo.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+
+    defaults:
+      run:
+        working-directory: terraform
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-southeast-2
+          mask-aws-account-id: true
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.16.1
+          terraform_wrapper: false
+
+      - name: Prepare Terraform
+        run: terraform init -input=false
+
+      # Plan only. The full plan goes to a file, not the public log.
+      # -lock=false because this role is not allowed to write a lock file.
+      - name: Run terraform plan
+        run: |
+          terraform plan -input=false -lock=false -no-color -out=tfplan > /dev/null
+          terraform show -no-color tfplan > plan.txt
+
+      - name: Show the one-line result
+        run: grep -E "^(Plan:|No changes)" plan.txt || echo "Plan finished."
